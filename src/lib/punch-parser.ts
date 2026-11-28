@@ -11,6 +11,17 @@ function parseDate(dmy: string): string {
   return `${y}-${m.padStart(2, "0")}-${d.padStart(2, "0")}`;
 }
 
+export function extractStaffNo(raw: string): string | null {
+  const lines = raw.split(/\r?\n/);
+  for (const rawLine of lines) {
+    const line = rawLine.replace(/\|/g, " ").trim();
+    if (!line) continue;
+    const match = /^Staff\s*No\.?\s*[:\-]?\s*([A-Za-z0-9_-]+)/i.exec(line);
+    if (match) return match[1];
+  }
+  return null;
+}
+
 export function parsePunches(raw: string): Punch[] {
   const punches: Punch[] = [];
   const lines = raw.split(/\r?\n/);

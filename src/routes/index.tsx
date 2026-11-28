@@ -15,7 +15,8 @@ import { Switch } from "@/components/ui/switch";
 import { Label } from "@/components/ui/label";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { InsightsTab } from "@/components/insights/InsightsTab";
-import { parsePunches } from "@/lib/punch-parser";
+import { extractStaffNo, parsePunches } from "@/lib/punch-parser";
+import { isoToLocalDate, loadMoDatesForStaff, saveMoDatesForStaff, toIsoDate } from "@/lib/mo-storage";
 import { computeAllDays, groupByCycle } from "@/lib/hours-calc";
 import { Clock, CalendarDays, X, Moon, Sun } from "lucide-react";
 import { cn } from "@/lib/utils";
@@ -34,16 +35,10 @@ export const Route = createFileRoute("/")({
   component: Index,
 });
 
-function toIsoDate(d: Date): string {
-  const y = d.getFullYear();
-  const m = String(d.getMonth() + 1).padStart(2, "0");
-  const day = String(d.getDate()).padStart(2, "0");
-  return `${y}-${m}-${day}`;
-}
-
 function Index() {
   const [raw, setRaw] = useState("");
   const [submitted, setSubmitted] = useState("");
+  const staffNo = useMemo(() => extractStaffNo(raw), [raw]);
   const [moDates, setMoDates] = useState<Date[]>([]);
   const [holidayDates, setHolidayDates] = useState<Date[]>([]);
   const [selectedCycle, setSelectedCycle] = useState<string>("");
@@ -63,6 +58,11 @@ function Index() {
     if (!mounted) return;
     document.documentElement.classList.toggle("dark", theme === "dark");
   }, [mounted, theme]);
+  useEffect(() => {
+    if (!mounted) return;
+    const saved = loadMoDatesForStaff(staffNo);
+    setMoDates(saved.map(isoToLocalDate));
+  }, [mounted, staffNo]);
 
   const toggleTheme = () => {
     setTheme((prev) => {
@@ -94,8 +94,14 @@ function Index() {
     setSelectedCycle("");
   };
 
+  const updateMoDates = (next: Date[]) => {
+    setMoDates(next);
+    saveMoDatesForStaff(staffNo, next.map(toIsoDate));
+  };
+
   const removeMo = (iso: string) =>
-    setMoDates((prev) => prev.filter((d) => toIsoDate(d) !== iso));
+    updateMoDates(moDates.filter((d) => toIsoDate(d) !== iso));
+  const clearMo = () => updateMoDates([]);
   const removeHoliday = (iso: string) =>
     setHolidayDates((prev) => prev.filter((d) => toIsoDate(d) !== iso));
 
@@ -132,6 +138,11 @@ function Index() {
             <CardHeader>
               <CardTitle className="flex items-center gap-2 text-base">
                 <CalendarDays className="h-4 w-4" /> MO Dates (optional)
+                {staffNo && (
+                  <Badge variant="outline" className="ml-auto font-mono text-xs font-normal">
+                    Staff: {staffNo}
+                  </Badge>
+                )}
               </CardTitle>
             </CardHeader>
             <CardContent className="space-y-3">
@@ -147,14 +158,14 @@ function Index() {
                     <Calendar
                       mode="multiple"
                       selected={moDates}
-                      onSelect={(dates) => setMoDates(dates ?? [])}
+                      onSelect={(dates) => updateMoDates(dates ?? [])}
                       initialFocus
                       className={cn("p-3 pointer-events-auto")}
                     />
                   </PopoverContent>
                 </Popover>
                 {moDates.length > 0 && (
-                  <Button variant="ghost" size="sm" onClick={() => setMoDates([])}>
+                  <Button variant="ghost" size="sm" onClick={clearMo}>
                     Clear all
                   </Button>
                 )}
@@ -326,7 +337,13 @@ function Index() {
           </TabsContent>
 
           <TabsContent value="insights">
-            <InsightsTab cycles={cycles} />
+            <InsightsTab
+              cycles={cycles}
+              staffNo={staffNo}
+              savedMoDates={sortedMo.map(toIsoDate)}
+              onRemoveMo={removeMo}
+              onClearMo={clearMo}
+            />
           </TabsContent>
         </Tabs>
       </main>

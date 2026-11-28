@@ -1,13 +1,14 @@
 import { useMemo, useState } from "react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
+import { Badge } from "@/components/ui/badge";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import {
   Bar, BarChart, CartesianGrid, Cell, Legend, Line, LineChart, Pie, PieChart,
   ResponsiveContainer, Tooltip, XAxis, YAxis,
 } from "recharts";
-import { AlertTriangle, CheckCircle2, Download, Printer, Sheet as SheetIcon } from "lucide-react";
+import { AlertTriangle, CalendarDays, CheckCircle2, Download, Printer, Sheet as SheetIcon, X } from "lucide-react";
 import type { CycleSummary } from "@/lib/punch-types";
 import {
   buildInsights, buildObservations, hm, signedHM, MONTH_NAMES,
@@ -45,7 +46,72 @@ const POS = "text-emerald-600 dark:text-emerald-400";
 const NEG = "text-red-600 dark:text-red-400";
 const WARN = "text-amber-600 dark:text-amber-400";
 
-export function InsightsTab({ cycles }: { cycles: CycleSummary[] }) {
+interface InsightsTabProps {
+  cycles: CycleSummary[];
+  staffNo?: string | null;
+  savedMoDates?: string[];
+  onRemoveMo?: (iso: string) => void;
+  onClearMo?: () => void;
+}
+
+function SavedMoCard({
+  staffNo,
+  savedMoDates,
+  onRemoveMo,
+  onClearMo,
+}: {
+  staffNo?: string | null;
+  savedMoDates: string[];
+  onRemoveMo?: (iso: string) => void;
+  onClearMo?: () => void;
+}) {
+  if (!savedMoDates.length) return null;
+  return (
+    <Card className="print:hidden">
+      <CardHeader className="py-3 flex-row items-center justify-between space-y-0">
+        <CardTitle className="text-base flex items-center gap-2">
+          <CalendarDays className="h-4 w-4" />
+          Saved MO Approved Dates
+          {staffNo && (
+            <Badge variant="outline" className="font-mono text-xs font-normal">
+              Staff: {staffNo}
+            </Badge>
+          )}
+        </CardTitle>
+        {onClearMo && (
+          <Button variant="ghost" size="sm" onClick={onClearMo}>
+            Clear all
+          </Button>
+        )}
+      </CardHeader>
+      <CardContent className="flex flex-wrap gap-1.5">
+        {savedMoDates.map((iso) => (
+          <Badge key={iso} variant="secondary" className="gap-1 pr-1">
+            {fmtDate(iso)}
+            {onRemoveMo && (
+              <button
+                type="button"
+                onClick={() => onRemoveMo(iso)}
+                className="rounded hover:bg-muted-foreground/20 p-0.5"
+                aria-label={`Delete saved MO date ${iso}`}
+              >
+                <X className="h-3 w-3" />
+              </button>
+            )}
+          </Badge>
+        ))}
+      </CardContent>
+    </Card>
+  );
+}
+
+export function InsightsTab({
+  cycles,
+  staffNo,
+  savedMoDates = [],
+  onRemoveMo,
+  onClearMo,
+}: InsightsTabProps) {
   const [fy, setFy] = useState("all");
   const [cycleKey, setCycleKey] = useState("all");
   const [month, setMonth] = useState("all");
@@ -147,14 +213,18 @@ export function InsightsTab({ cycles }: { cycles: CycleSummary[] }) {
 
   if (!allDays.length) {
     return (
-      <div className="rounded-lg border border-dashed p-10 text-center text-muted-foreground">
-        Paste punch data in the Data tab and press Calculate to see insights.
+      <div className="space-y-4">
+        <SavedMoCard staffNo={staffNo} savedMoDates={savedMoDates} onRemoveMo={onRemoveMo} onClearMo={onClearMo} />
+        <div className="rounded-lg border border-dashed p-10 text-center text-muted-foreground">
+          Paste punch data in the Data tab and press Calculate to see insights.
+        </div>
       </div>
     );
   }
 
   return (
     <div className="space-y-5 print:space-y-3">
+      <SavedMoCard staffNo={staffNo} savedMoDates={savedMoDates} onRemoveMo={onRemoveMo} onClearMo={onClearMo} />
       {/* Filters */}
       <div className="flex flex-wrap items-center gap-2 print:hidden">
         <Select value={fy} onValueChange={(v) => { setFy(v); setCycleKey("all"); }}>
