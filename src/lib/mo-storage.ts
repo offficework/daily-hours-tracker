@@ -37,13 +37,17 @@ export function loadMoDatesForStaff(staffNo: string | null): string[] {
 
 export function saveMoDatesForStaff(staffNo: string | null, isoDates: string[]): void {
   if (typeof window === "undefined") return;
-  const map = readMap();
-  const key = staffKey(staffNo);
-  const cleaned = [...new Set(isoDates.filter((d) => /^\d{4}-\d{2}-\d{2}$/.test(d)))].sort();
-  if (cleaned.length === 0) {
-    delete map[key];
-  } else {
-    map[key] = cleaned;
+  try {
+    const map = readMap();
+    const key = staffKey(staffNo);
+    const cleaned = [...new Set(isoDates.filter((d) => /^\d{4}-\d{2}-\d{2}$/.test(d)))].sort();
+    if (cleaned.length === 0) {
+      delete map[key];
+    } else {
+      map[key] = cleaned;
+    }
+    window.localStorage.setItem(STORAGE_KEY, JSON.stringify(map));
+  } catch {
+    // Ignore storage errors (e.g. private browsing or quota restrictions)
   }
-  window.localStorage.setItem(STORAGE_KEY, JSON.stringify(map));
 }

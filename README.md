@@ -1,30 +1,24 @@
 # Employee Hours Calculator (`daily-hours-tracker`)
 
-An offline-first daily and monthly attendance hours calculator built with **TanStack Start**, **React 19**, **Tailwind CSS v4**, **shadcn/ui**, and **Recharts**, configured for deployment on **Cloudflare Workers**.
+A daily and monthly attendance hours calculator built with **TanStack Start**, **React 19**, **Tailwind CSS v4**, **shadcn/ui**, and **Recharts**.
 
 ---
 
 ## Features
 
-- **Punch Log Parsing** (`src/lib/punch-parser.ts`)
-  - Paste raw logs or upload `.txt` / `.csv` files (including pipe-delimited attendance exports).
-  - Automatically extracts `Staff No` from header lines (e.g. `Staff No:00212599 ...`).
-- **Hours & Cycle Calculation** (`src/lib/hours-calc.ts`, `src/lib/punch-types.ts`)
+- **Punch Log Parsing:** Paste logs or upload `.txt` / `.csv` files; automatically extracts `Staff No` from the header line.
+- **Cycle & Target Hours:**
   - **23rd → 22nd** monthly billing cycles.
-  - **Seasonal Daily Targets:** `8h 40m` (`4h 20m` half-day) for Apr–Dec; `8h 18m` (`4h 09m` half-day) for Jan–Mar.
-  - **Off-Saturdays & Rest Days:** 1st & 3rd Saturdays off in Apr–Dec; 1st Saturday off in Jan–Mar (from 2026). Worked hours on Sundays, Holidays, and Off-Saturdays count as extra.
-  - **Punch Code Handling:**
-    - `LWRK → LWRK`: Lunch break; overlap with `12:00–12:30` is kept as worked time and the remainder is deducted.
-    - `OOUT`: Official out gaps are counted as worked time.
-    - Other gaps between punch pairs are deducted as off-floor time.
-    - Odd punch counts flag the day as an error without short-hour calculation.
-  - **Violations & Leave:** Tracks late arrivals, early-outs, `< 2h` full-day leaves, and deducts `0.5` day leave per violation beyond 3 in a cycle.
-- **Per-Staff MO Date Persistence** (`src/lib/mo-storage.ts`)
-  - Approved MO dates selected in the calendar are saved in `localStorage` under `moDatesByStaff`, keyed by the extracted `Staff No`.
-  - Saved MO dates auto-load when switching staff data and can be viewed or deleted from the **Insights** tab.
-- **Dashboards, Charts & Exports**
-  - **Data Tab:** Summary KPI tiles, Attendance Health Meter (`0–100`), 4 Recharts visualizations, Daily Report table with CSV export, Light/Dark theme toggle, and optional Hinglish notes.
-  - **Insights Tab:** Multi-cycle analytics with Financial Year, Cycle, and Month filters, violation breakdowns, observations/alerts, Saved MO Approved Dates manager, and CSV / Excel (`.xls`) / Print exports.
+  - **Apr–Dec:** `8h 40m` full day (`4h 20m` half day); 1st & 3rd Saturdays off.
+  - **Jan–Mar:** `8h 18m` full day (`4h 09m` half day); 1st Saturday off (from 2026).
+- **Punch Rules:**
+  - `LWRK → LWRK`: Lunch break (`12:00–12:30` protected, remainder deducted).
+  - `OOUT`: Official out gaps counted as worked time.
+  - Other gaps between punch pairs are deducted as off-floor time; odd punch counts are flagged as errors.
+  - Tracks late arrivals, early-outs, `< 2h` full-day leaves, and `0.5` day leave per violation beyond 3 in a cycle.
+  - Sundays, Holidays, and Off-Saturdays count all worked hours as extra.
+- **Per-Staff MO Date Persistence:** Approved MO dates are saved in `localStorage` (`moDatesByStaff`) keyed by `Staff No`, auto-load for that staff number, and can be deleted in the **Insights** tab.
+- **Dashboards & Exports:** Attendance Health Meter, Recharts visualizations, Daily Report table, Financial Year/Cycle/Month Insights, Light/Dark theme, optional Hinglish notes, and CSV / Excel / Print exports.
 
 ---
 
@@ -40,62 +34,85 @@ Staff No:00212599 FIRST MIDDLE LAST NAME
 ---------------------------------------------
 ```
 
-Standard space-separated rows (`dd.mm.yyyy HH:mm:ss clock CODE`) are also supported.
+Space-separated rows (`dd.mm.yyyy HH:mm:ss clock CODE`) are also supported.
 
 ---
 
-## Getting Started
-
-### 1. Install Dependencies
+## Local Development
 
 ```bash
 npm install
-# or
-bun install
-```
-
-### 2. Run Development Server
-
-```bash
 npm run dev
-# or
-bun run dev
 ```
 
-### 3. Available Scripts
-
-| Command | Description |
-| --- | --- |
-| `npm run dev` | Start Vite development server |
-| `npm run build` | Build for production |
-| `npm run build:dev` | Build in development mode |
-| `npm run preview` | Preview production build |
-| `npm run lint` | Run ESLint across the project |
-| `npm run format` | Format files with Prettier |
+- `npm run build` — Build production Node server bundle into `.output/` (`NITRO_PRESET=node-server`)
+- `npm start` — Run the built server (`node .output/server/index.mjs`)
+- `npm run lint` — Run ESLint
 
 ---
 
-## Project Structure
+## Running as a LAN Service (RHEL / `systemd`)
 
-```text
-src/
-├── components/
-│   ├── Charts.tsx              # Daily, status, violation, and cumulative charts
-│   ├── DailyTable.tsx          # Per-day breakdown table + CSV export
-│   ├── HealthMeter.tsx         # 0–100 attendance health gauge
-│   ├── MonthlySummary.tsx      # Cycle summary cards
-│   ├── PunchInput.tsx          # Textarea & .txt/.csv upload
-│   ├── insights/
-│   │   └── InsightsTab.tsx     # Multi-cycle insights, MO manager & exports
-│   └── ui/                     # shadcn/ui primitives
-├── lib/
-│   ├── hinglish-notes.ts       # Optional Hinglish status notes
-│   ├── hours-calc.ts           # Core daily & cycle calculation engine
-│   ├── insights.ts             # Multi-month aggregation & observations
-│   ├── mo-storage.ts           # Per-staff localStorage MO date persistence
-│   ├── punch-parser.ts         # Staff No & punch log parser
-│   └── punch-types.ts          # Types, cutoffs, and seasonal/Saturday rules
-└── routes/
-    ├── __root.tsx              # Root layout & document shell
-    └── index.tsx               # Main application page
+`npm run build` outputs a standalone Node.js server at `.output/server/index.mjs`.
+
+### 1. Build on the Server
+
+```bash
+cd <PROJECT_DIR>
+npm install
+npm run build
 ```
+
+### 2. Configure `/etc/systemd/system/short_hours.service`
+
+Replace `<USER>` and `<PROJECT_DIR>` with your RHEL user and project path:
+
+```ini
+[Unit]
+Description=Short Hour Tracker
+After=network.target
+
+[Service]
+Type=simple
+User=<USER>
+WorkingDirectory=<PROJECT_DIR>
+ExecStart=/usr/bin/node <PROJECT_DIR>/.output/server/index.mjs
+Restart=always
+RestartSec=3
+Environment=NODE_ENV=production
+Environment=HOST=0.0.0.0
+Environment=PORT=4173
+
+[Install]
+WantedBy=multi-user.target
+```
+
+### 3. Enable & Start
+
+```bash
+sudo systemctl daemon-reload
+sudo systemctl reset-failed short_hours.service
+sudo systemctl enable --now short_hours.service
+sudo systemctl status short_hours.service
+```
+
+*(If RHEL SELinux returns `203/EXEC` when running from `/home/...`, move the project to `/opt/daily-hours-tracker` or run `sudo restorecon -Rv <PROJECT_DIR>`.)*
+
+### 4. Open Port in `firewalld`
+
+```bash
+sudo firewall-cmd --permanent --add-port=8080/tcp
+sudo firewall-cmd --reload
+```
+
+### 5. Access & Updates
+
+- Open `http://<SERVER_LAN_IP>:8080` from any machine on the LAN (find IP with `hostname -I`).
+- To deploy updates:
+  ```bash
+  cd <PROJECT_DIR>
+  git pull
+  npm install
+  npm run build
+  sudo systemctl restart short_hours.service
+  ```

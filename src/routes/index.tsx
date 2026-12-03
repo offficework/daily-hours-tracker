@@ -1,5 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { format } from "date-fns";
 import { PunchInput } from "@/components/PunchInput";
 import { DailyTable } from "@/components/DailyTable";
@@ -17,6 +17,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { InsightsTab } from "@/components/insights/InsightsTab";
 import { extractStaffNo, parsePunches } from "@/lib/punch-parser";
 import { isoToLocalDate, loadMoDatesForStaff, saveMoDatesForStaff, toIsoDate } from "@/lib/mo-storage";
+import { APP_VERSION } from "@/lib/version";
 import { computeAllDays, groupByCycle } from "@/lib/hours-calc";
 import { Clock, CalendarDays, X, Moon, Sun } from "lucide-react";
 import { cn } from "@/lib/utils";
@@ -52,6 +53,7 @@ function Index() {
     if (stored === "dark" || stored === "light") return stored;
     return window.matchMedia?.("(prefers-color-scheme: dark)").matches ? "dark" : "light";
   });
+  const prevStaffNoRef = useRef<string | null>(null);
   const [mounted, setMounted] = useState(false);
   useEffect(() => setMounted(true), []);
   useEffect(() => {
@@ -60,8 +62,18 @@ function Index() {
   }, [mounted, theme]);
   useEffect(() => {
     if (!mounted) return;
+    const prevStaff = prevStaffNoRef.current;
+    prevStaffNoRef.current = staffNo;
     const saved = loadMoDatesForStaff(staffNo);
-    setMoDates(saved.map(isoToLocalDate));
+    if (saved.length > 0) {
+      setMoDates(saved.map(isoToLocalDate));
+    } else if (prevStaff === null && staffNo !== null && moDates.length > 0) {
+      // Preserve MO dates picked before pasting punch data and bind them to this staff number.
+      saveMoDatesForStaff(staffNo, moDates.map(toIsoDate));
+    } else {
+      setMoDates([]);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [mounted, staffNo]);
 
   const toggleTheme = () => {
@@ -114,7 +126,10 @@ function Index() {
         <div className="max-w-6xl mx-auto px-4 py-4 flex items-center gap-3">
           <Clock className="h-6 w-6 text-primary" />
           <div className="flex-1">
-            <h1 className="text-xl font-semibold">Employee Hours Calculator</h1>
+            <div className="flex items-center gap-2">
+              <h1 className="text-xl font-semibold">Employee Hours Calculator</h1>
+              <Badge variant="secondary" className="font-mono text-[11px]">v{APP_VERSION}</Badge>
+            </div>
             <p className="text-xs text-muted-foreground">Cycle: 23rd → 22nd · 8h 40m (Apr–Dec) / 8h 18m (Jan–Mar)</p>
           </div>
           <Button variant="ghost" size="icon" onClick={toggleTheme} aria-label="Toggle theme">
